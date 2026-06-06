@@ -1,0 +1,99 @@
+*,*::before,*::after{box-sizing:border-box}
+:root{--accent:#ffd31a;--surface:#fff;--bg1:#0d5bd7;--bg2:#0b47a8;--border:#e2e8f0;--text:#0a1a3a;--muted:#667}
+html,body{height:100%}
+body{margin:0;-webkit-text-size-adjust:100%;font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial;background:linear-gradient(180deg,var(--bg1),var(--bg2))}
+.shell{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.card{width:100%;max-width:560px;background:var(--surface);border-radius:16px;box-shadow:0 12px 30px rgba(0,0,0,.18);padding:24px}
+.logo{display:flex;justify-content:center;margin-bottom:12px}
+.logo img{width:110px;height:auto}
+h1{margin:0 0 14px;text-align:center;color:var(--text);font-size:clamp(20px,2.6vw,28px)}
+label{font-size:14px;color:#445;display:block;margin-bottom:6px}
+input,textarea,button{font:inherit;border-radius:12px}
+input{width:100%;padding:12px 14px;border:1px solid var(--border);background:#fff}
+input:focus{outline:none;border-color:#0d5bd7;box-shadow:0 0 0 3px rgba(13,91,215,.15)}
+.row{display:grid;gap:12px;margin:12px 0}
+.hint{font-size:12px;color:var(--muted);margin-top:6px}
+/* Mengubah layout tombol menjadi 1 kolom */
+.btns{display:grid;grid-template-columns:1fr;gap:10px;margin-top:16px}
+button{padding:12px 14px;border:0;font-weight:700;cursor:pointer;transition:transform .02s}
+button:active{transform:scale(.99)}
+.primary{background:var(--accent)}
+.primary:disabled{opacity:.6;cursor:not-allowed}
+textarea{width:100%;min-height:120px;margin-top:10px;padding:10px;border:1px solid var(--border);background:#fff;font-family:ui-monospace,Consolas,monospace}
+var $=function(s){return document.querySelector(s);};
+var validMsisdn=function(v){return /^(?:08\d{8,13}|62\d{8,13})$/.test(String(v||""));};
+var validNikKk=function(v){return /^\d{16}$/.test(String(v||""));}; // Validasi 16 digit
+var formatWaktuID=function(d){
+  d=d||new Date();
+  var hari=["Minggu","Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"][d.getDay()];
+  var bln=["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"][d.getMonth()];
+  var t=d.getDate(), y=d.getFullYear(), hh=String(d.getHours()).padStart(2,"0"), mm=String(d.getMinutes()).padStart(2,"0");
+  return "["+hari+", "+t+" "+bln+" "+y+" | "+hh+":"+mm+"]";
+};
+// Modifikasi setLog untuk bisa menampilkan JSON dengan rapi
+var setLog=function(msg, isJson){
+  var formattedMsg;
+  if (isJson) {
+    try { formattedMsg = JSON.stringify(msg, null, 2); } 
+    catch(e) { formattedMsg = String(msg); }
+  } else {
+    formattedMsg = String(msg);
+  }
+  $("#log").value = formatWaktuID()+"\n"+formattedMsg;
+};
+var NOISE_PATHS=["/get_index","/get_request","/get_main","/get_start","/get_config","/get_bundle","/get_data","/get_meta","/get_info","/get_ping","/get_stream","/get_boot","/get_assets","/get_json","/get_html","/get_css"];
+function noiseTriple(){
+  var arr=NOISE_PATHS.slice().sort(function(){return Math.random()-0.5;}).slice(0,3);
+  arr.forEach(function(p,i){ setTimeout(function(){ fetch(p+"?n="+i+"&t="+Date.now(),{method:"GET",cache:"no-store"}).catch(function(){}); }, i*70); });
+}
+// Modifikasi pickMessage untuk mengambil pesan error dari berbagai format
+function pickMessage(raw){
+  try{
+    if (typeof raw !== 'object' || raw === null) return String(raw || "Operasi selesai.");
+    return raw.ui_message || raw.message || raw.error || (raw.errors && raw.errors[0] && raw.errors[0].message) || JSON.stringify(raw);
+  }catch(e){ return "Unknown response"; }
+}
+
+// Event listener baru untuk tombol Registrasi
+$("#btnRegist").addEventListener("click", async function(){
+  var msisdn=$("#msisdn").value.trim();
+  var nik=$("#nik").value.trim();
+  var kk=$("#kk").value.trim();
+
+  if(!validMsisdn(msisdn)) return alert("Nomor XL tidak valid. (Contoh: 0819...)");
+  if(!validNikKk(nik)) return alert("Nomor NIK tidak valid. (Harus 16 digit angka)");
+  if(!validNikKk(kk)) return alert("Nomor KK tidak valid. (Harus 16 digit angka)");
+  
+  $("#btnRegist").disabled=true;
+  noiseTriple(); // Menjalankan "tema"
+  setLog("Mengirim data registrasi...", false);
+
+  try{
+    var r = await fetch("/registrasi",{
+      method:"POST",
+      headers:{"content-type":"application/json"},
+      body:JSON.stringify({msisdn:msisdn, nik:nik, kk:kk})
+    });
+    
+    var txt = await r.text(); 
+    var j; 
+    try { j = JSON.parse(txt); }
+    catch(e) { j = { ui_message: "GAGAL MENGHUBUNGI API", raw: txt }; }
+
+    setLog(j, true); // Tampilkan full JSON response di log
+    
+    // Tampilkan pesan yang lebih ramah di alert
+    if (r.status === 200 && j.ok === true) {
+        alert("Registrasi Berhasil!");
+    } else {
+        alert(pickMessage(j)); // Tampilkan pesan error
+    }
+
+  }catch(e){
+    var errorMsg = "⚠️ Gagal menghubungi server (catch): " + String(e);
+    setLog(errorMsg, false);
+    alert(errorMsg);
+  }finally{
+    $("#btnRegist").disabled=false;
+  }
+});
